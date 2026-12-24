@@ -1,15 +1,13 @@
 import json
 import os
-import time
 from datetime import datetime
 import requests
 
 # ================= CONFIGURATION =================
-WEBHOOK_URL = "https://discord.com/api/webhooks/1585001808357494825/JH-R8DiSiyLxs2noFSoI16F3d2zrRWrgzBBssbulbpdAgtcWl3VAiyFul81t8DS-HcHP"
+WEBHOOK_URL = os.environ.get("WEBHOOK_URL", "")
 WEBHOOK_NAME = "RO:DR0P"
 AVATAR_URL = ""       # Optional: paste a direct .png/.jpg link for your bot icon
 ROLE_ID = ""          # Optional: put your Role ID numbers inside the quotes for a ping
-CHECK_INTERVAL = 180  # Checks every 3 minutes
 STATE_FILE = "drop_state.json"
 
 # Filters (set to True to cut out noise)
@@ -156,46 +154,45 @@ def send_webhook(item):
 
 
 def main():
-    if "YOUR_DISCORD_WEBHOOK_URL_HERE" in WEBHOOK_URL or not WEBHOOK_URL.startswith("http"):
-        print("ERROR: You forgot to paste your Discord Webhook URL into drops.py!")
+    if not WEBHOOK_URL or not WEBHOOK_URL.startswith("http"):
+        print("ERROR: WEBHOOK_URL secret is not set.")
         return
 
-    print("Starting RO:DROPS Watcher...")
     seen_ids = load_seen()
     first_run = len(seen_ids) == 0
+    sent_count = 0
 
-    while True:
-        try:
-            items = fetch_latest_items()
-            for item in items:
-                item_id = item.get("id")
-                if not item_id or item_id in seen_ids:
-                    continue
+    try:
+        items = fetch_latest_items()
+        for item in items:
+            item_id = item.get("id")
+            if not item_id or item_id in seen_ids:
+                continue
 
-                seen_ids.add(item_id)
-
-                if first_run:
-                    continue
-
-                if ON_SALE_ONLY and (item.get("isOffSale") or item.get("priceStatus") in ("Off Sale", "OffSale")):
-                    continue
-
-                if FREE_ONLY and item.get("price") != 0 and item.get("priceStatus") != "Free":
-                    continue
-
-                print(f"New item detected: {item.get('name')}")
-                send_webhook(item)
-
-            save_seen(seen_ids)
+            seen_ids.add(item_id)
 
             if first_run:
-                first_run = False
-                print(f"Cached {len(seen_ids)} existing items. Waiting for new official Roblox drops...")
+                continue
 
-        except Exception as e:
-            print(f"Error checking Roblox Catalog: {e}")
+            if ON_SALE_ONLY and (item.get("isOffSale") or item.get("priceStatus") in ("Off Sale", "OffSale")):
+                continue
 
-        time.sleep(CHECK_INTERVAL)
+            if FREE_ONLY and item.get("price") != 0 and item.get("priceStatus") != "Free":
+                continue
+
+            print(f"New item detected: {item.get('name')}")
+            send_webhook(item)
+            sent_count += 1
+
+        save_seen(seen_ids)
+
+        if first_run:
+            print(f"Cached {len(seen_ids)} existing items. Waiting for new official Roblox drops...")
+        else:
+            print(f"Done. Checked {len(items)} items, sent {sent_count} new.")
+
+    except Exception as e:
+        print(f"Error checking Roblox Catalog: {e}")
 
 
 if __name__ == "__main__":
